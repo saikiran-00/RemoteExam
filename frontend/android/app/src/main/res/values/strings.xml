@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RemoteExam</string>
+    <string name="title_activity_main">RemoteExam</string>
+    <string name="package_name">com.remoteexam.app</string>
+    <string name="custom_url_scheme">com.remoteexam.app</string>
+</resources>

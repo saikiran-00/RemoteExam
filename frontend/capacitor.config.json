@@ -1,0 +1,11 @@
+{
+  "appId": "com.remoteexam.app",
+  "appName": "RemoteExam",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
