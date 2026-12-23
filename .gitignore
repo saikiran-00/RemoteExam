@@ -3,58 +3,31 @@
 .env.*
 backend/.env
 frontend/.env
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 
-# Dependencies
+# Databases, backups & delivery binaries
+backend/data/*.db
+backend/data/*.db-*
+backend/data/backups/
+backend/data/database.json
+backend/data/database.backup.json
+backend/src/server_backup.js
+delivery/*.apk
+*.apk
+*.keystore
+*.jks
+
+# Dependencies & build outputs
 node_modules/
 backend/node_modules/
 frontend/node_modules/
-
-# Build & distribution outputs
 frontend/dist/
 frontend/release/
 frontend/windows-build/
+frontend/android/app/build/
 
 # Logs
 *.log
 npm-debug.log*
-
-# Database and private application data
-backend/data/
-*.db
-*.db-wal
-*.db-shm
-*.sqlite
-*.sqlite3
-*.sqlite-wal
-*.sqlite-shm
-
-# Private uploads and proctoring evidence
-backend/uploads/
-backend/evidence/
-backend/backups/
-
-# Android build files
-frontend/android/.gradle/
-frontend/android/.idea/
-frontend/android/build/
-frontend/android/app/build/
-frontend/android/local.properties
-*.apk
-*.aab
-*.jks
-*.keystore
-key.properties
-
-# Generated delivery files
-delivery/
-*.exe
-*.msi
-
-# Temporary files
-*.tmp
-*.bak
-.DS_Store
-Thumbs.db
-
-# Allow safe environment templates
-!.env.example
