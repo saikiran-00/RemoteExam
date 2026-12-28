@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import DashboardLayout from "../../layouts/DashboardLayout"
+import AcademicCalendar from "../../components/AcademicCalendar"
+import DocumentWallet from "../../components/DocumentWallet"
 import { API_BASE } from "../../config/api"
 import { enterExamFullscreen, exitExamFullscreen } from "../../utils/platform"
 import { useAudioMonitor } from "../../proctoring/useAudioMonitor"
@@ -18,8 +20,10 @@ const CHALLENGE_LABELS = {
 const NAV_ITEMS = [
   { id: "home", label: "Home" },
   { id: "exams", label: "My Examinations" },
+  { id: "calendar", label: "Academic Calendar" },
   { id: "results", label: "My Results" },
   { id: "communication", label: "Communication" },
+  { id: "documents", label: "My Documents" },
   { id: "support", label: "Help & Support" },
   { id: "profile", label: "My Profile" },
 ]
@@ -39,6 +43,16 @@ export default function StudentPortal({ token, user, onLogout }) {
   const [announcements, setAnnouncements] = useState([])
   const [tickets, setTickets] = useState([])
   const [ticketForm, setTicketForm] = useState({ category: "General", subject: "", description: "" })
+  const [preferences, setPreferences] = useState({
+    appearance: "system",
+    textSize: "medium",
+    reducedMotion: false,
+    notificationsEnabled: true,
+    showTimeline: true,
+    showReminders: true,
+  })
+  const [feedbackForm, setFeedbackForm] = useState({ rating: 5, experience: "Good", usability: "Easy", technicalIssues: "None", comments: "" })
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false)
 
   // Pre-exam & Liveness state
   const [selectedExam, setSelectedExam] = useState(null)
@@ -103,18 +117,20 @@ export default function StudentPortal({ token, user, onLogout }) {
   const loadDashboard = useCallback(async () => {
     setError("")
     try {
-      const [exData, histData, profData, annData, tktData] = await Promise.all([
+      const [exData, histData, profData, annData, tktData, prefData] = await Promise.all([
         apiFetch("/student/exams"),
         apiFetch("/student/history"),
         apiFetch("/student/profile"),
         apiFetch("/v3/announcements"),
         apiFetch("/v3/tickets"),
+        apiFetch("/v3/student/preferences").catch(() => null),
       ])
       setExams(exData.exams || [])
       setHistory(histData.history || [])
       setProfile(profData.profile || null)
       setAnnouncements(annData.announcements || [])
       setTickets(tktData.tickets || [])
+      if (prefData) setPreferences(prefData)
     } catch (err) {
       setError(err.message)
     }
@@ -745,32 +761,114 @@ export default function StudentPortal({ token, user, onLogout }) {
       {error && <div style={s.alertError}>{error}</div>}
       {info && <div style={s.alertSuccess}>{info}</div>}
 
-      {activeTab === "home" && !selectedExam && (
-        <div>
-          <div style={s.card}>
-            <h2 style={{ margin: "0 0 6px 0", color: "#0f2544" }}>Welcome back, {user.name}</h2>
-            <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>Student ID: {user.id}</p>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 16 }}>
-            <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#0f2544" }}>{exams.length}</div><div style={{ fontSize: 12, color: "#64748b" }}>Available Exams</div></div>
-            <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#0f2544" }}>{history.length}</div><div style={{ fontSize: 12, color: "#64748b" }}>Total Attempts</div></div>
-            <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#0f2544" }}>{history.filter((h) => h.published).length}</div><div style={{ fontSize: 12, color: "#64748b" }}>Published Results</div></div>
-            <div style={s.card}>
-              <div style={{ fontSize: 24, fontWeight: 700, color: "#0f2544" }}>
-                {(() => {
-                  const pub = history.filter((h) => h.published && h.result)
-                  if (pub.length === 0) return "-"
-                  return `${Math.round(pub.reduce((sum, h) => sum + (h.result.percentage || 0), 0) / pub.length)}%`
-                })()}
+      {activeTab === "documents" && !selectedExam && <DocumentWallet token={token} role="student" />}
+      {activeTab === "calendar" && !selectedExam && <AcademicCalendar token={token} role="student" />}
+      {activeTab === "home" && !selectedExam && (() => {
+        const completedAttempts = history.filter((h) => h.attemptStatus === "submitted" || h.attemptStatus === "terminated")
+        const publishedResults = completedAttempts.filter((h) => h.published && h.result)
+        const awaitingPub = completedAttempts.length - publishedResults.length
+        const avgPct = publishedResults.length > 0
+          ? `${Math.round(publishedResults.reduce((sum, h) => sum + (h.result.percentage || 0), 0) / publishedResults.length)}%`
+          : "-"
+        const nextExam = exams[0] || null
+        const greetingHour = new Date().getHours()
+        const greeting = greetingHour < 12 ? "Good morning" : greetingHour < 17 ? "Good afternoon" : "Good evening"
+
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* Personalized Header */}
+            <div style={{ ...s.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <div style={{ width: 52, height: 52, borderRadius: "50%", backgroundColor: "#0f2544", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 18 }}>
+                  {(profile?.name || user.name || "S").slice(0, 2).toUpperCase()}
+                </div>
+                <div>
+                  <h2 style={{ margin: "0 0 4px 0", color: "#0f2544", fontSize: 20 }}>{greeting}, {profile?.name || user.name}</h2>
+                  <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
+                    {user.id} {profile?.department ? `• ${profile.department}` : ""} {profile?.semester ? `• Sem ${profile.semester}` : ""} {profile?.section ? `• Sec ${profile.section}` : ""}
+                  </p>
+                </div>
               </div>
-              <div style={{ fontSize: 12, color: "#64748b" }}>Average Score</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" style={s.primaryBtn} onClick={() => setActiveTab("exams")}>My Examinations</button>
+                <button type="button" style={s.secondaryBtn} onClick={() => setActiveTab("results")}>View Results</button>
+              </div>
             </div>
+
+            {/* KPI Summary */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14 }}>
+              <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#0f2544" }}>{exams.length}</div><div style={{ fontSize: 12, color: "#64748b" }}>Assigned Exams</div></div>
+              <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#0f2544" }}>{completedAttempts.length}</div><div style={{ fontSize: 12, color: "#64748b" }}>Completed Exams</div></div>
+              <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#d97706" }}>{awaitingPub}</div><div style={{ fontSize: 12, color: "#64748b" }}>Awaiting Publication</div></div>
+              <div style={s.card}><div style={{ fontSize: 24, fontWeight: 700, color: "#15803d" }}>{avgPct}</div><div style={{ fontSize: 12, color: "#64748b" }}>Published Average</div></div>
+            </div>
+
+            {/* Next Scheduled Exam & Smart Reminders */}
+            {preferences.showReminders && (
+              <div style={s.card}>
+                <h3 style={s.cardTitle}>Smart Reminders & Next Examination</h3>
+                {nextExam ? (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, padding: 12, backgroundColor: "#f8fafc", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15, color: "#0f2544" }}>{nextExam.title}</div>
+                      <div style={{ fontSize: 12, color: "#64748b", marginTop: 4 }}>
+                        Duration: {nextExam.durationMinutes} min • Max Marks: {nextExam.totalMarks} • Readiness: {readiness.verified ? "Verified" : "Pending Check"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      style={s.primaryBtn}
+                      onClick={() => {
+                        setSelectedExam(nextExam)
+                        setInstructionsAck(false)
+                        setLivenessChallenge(null)
+                        setLivenessVerified(false)
+                        setActiveTab("exams")
+                      }}
+                    >
+                      {nextExam.activeAttemptId ? "Resume Examination" : "Prepare & Start"}
+                    </button>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>No upcoming examinations scheduled at this time.</p>
+                )}
+                {announcements.slice(0, 2).map((a) => (
+                  <div key={a.id} style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #e2e8f0", fontSize: 13 }}>
+                    <strong style={{ color: "#1d4ed8" }}>Notice:</strong> {a.title}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Personal Activity Timeline */}
+            {preferences.showTimeline && (
+              <div style={s.card}>
+                <h3 style={s.cardTitle}>Recent Activity Timeline</h3>
+                {history.length === 0 && tickets.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>No recent activity recorded.</p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {history.slice(0, 4).map((h) => (
+                      <div key={h.attemptId} style={{ fontSize: 13, paddingBottom: 8, borderBottom: "1px solid #f1f5f9", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                        <span>
+                          <strong>{h.examTitle}</strong> — {h.published ? "Result Published" : h.attemptStatus === "submitted" ? "Submitted (Awaiting Publication)" : h.attemptStatus}
+                        </span>
+                        <span style={{ fontSize: 12, color: "#64748b" }}>{h.submittedAt ? new Date(h.submittedAt).toLocaleDateString() : "In Progress"}</span>
+                      </div>
+                    ))}
+                    {tickets.slice(0, 2).map((t) => (
+                      <div key={t.id} style={{ fontSize: 13, paddingBottom: 8, borderBottom: "1px solid #f1f5f9", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                        <span><strong>Support Ticket:</strong> {t.subject} ({t.status})</span>
+                        <span style={{ fontSize: 12, color: "#64748b" }}>{t.updated_at ? new Date(t.updated_at).toLocaleDateString() : ""}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-          <button type="button" style={s.primaryBtn} onClick={() => setActiveTab("exams")}>
-            Go to My Examinations
-          </button>
-        </div>
-      )}
+        )
+      })()}
 
       {activeTab === "exams" && !selectedExam && (
         <div>
@@ -788,35 +886,64 @@ export default function StudentPortal({ token, user, onLogout }) {
             ) : (
               exams
                 .filter((ex) => !examSearch || ex.title.toLowerCase().includes(examSearch.toLowerCase()))
-                .map((ex) => (
+                .map((ex) => {
+                  const nowMs = Date.now()
+                  const isExpired = Boolean(ex.endTime && nowMs > new Date(ex.endTime).getTime())
+                  const isUpcoming = Boolean(ex.startTime && nowMs < new Date(ex.startTime).getTime())
+                  const statusLabel = ex.activeAttemptId ? "In Progress" : isExpired ? "Closed / Expired" : isUpcoming ? "Scheduled" : "Available"
+                  const badgeBg = ex.activeAttemptId ? "#fef3c7" : isExpired ? "#fee2e2" : isUpcoming ? "#e0e7ff" : "#dcfce7"
+                  const badgeText = ex.activeAttemptId ? "#92400e" : isExpired ? "#991b1b" : isUpcoming ? "#3730a3" : "#166534"
+                  return (
               <div key={ex.id} style={s.card}>
-                <h3 style={s.cardTitle}>{ex.title}</h3>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, marginBottom: 6 }}>
+                  <h3 style={{ ...s.cardTitle, margin: 0 }}>{ex.title}</h3>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 4, backgroundColor: badgeBg, color: badgeText }}>
+                    {statusLabel}
+                  </span>
+                </div>
                 <p style={s.meta}>
-                  Duration: {ex.durationMinutes} min • Questions: {ex.questionCount} • Total Marks: {ex.totalMarks}
+                  Duration: {ex.durationMinutes} min • Questions: {ex.questionCount} • Max Marks: {ex.totalMarks}
                 </p>
                 <p style={s.meta}>
-                  Attempts Used: {ex.attemptsUsed} (Unlimited Retakes Enabled)
+                  Attempts Used: {ex.attemptsUsed} • Readiness: {readiness.verified ? "Verified" : "Check Required"}
                 </p>
-                <button
-                  type="button"
-                  style={s.primaryBtn}
-                  onClick={() => {
-                    setSelectedExam(ex)
-                    setInstructionsAck(false)
-                    setLivenessChallenge(null)
-                    setLivenessVerified(false)
-                  }}
-                >
-                  {ex.activeAttemptId ? "Resume Examination" : "Start Examination"}
-                </button>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                  <button
+                    type="button"
+                    style={{ ...s.primaryBtn, opacity: (isExpired || isUpcoming) && !ex.activeAttemptId ? 0.5 : 1, cursor: (isExpired || isUpcoming) && !ex.activeAttemptId ? "not-allowed" : "pointer" }}
+                    disabled={(isExpired || isUpcoming) && !ex.activeAttemptId}
+                    onClick={() => {
+                      setSelectedExam(ex)
+                      setInstructionsAck(false)
+                      setLivenessChallenge(null)
+                      setLivenessVerified(false)
+                    }}
+                  >
+                    {ex.activeAttemptId ? "Resume Examination" : isExpired ? "Examination Closed" : isUpcoming ? "Not Yet Open" : ex.attemptsUsed > 0 ? "Retake Examination" : "Start Examination"}
+                  </button>
+                </div>
               </div>
-            ))
+                  )
+                })
           )}
           </div>
         </div>
       )}
 
-      {activeTab === "results" && !selectedScorecard && (
+      {activeTab === "results" && !selectedScorecard && (() => {
+        const completed = history.filter((h) => h.attemptStatus === "submitted" || h.attemptStatus === "terminated")
+        const published = completed.filter((h) => h.published && h.result)
+        const avgPct = published.length > 0 ? Math.round(published.reduce((sum, h) => sum + (h.result.percentage || 0), 0) / published.length) : null
+        const highestPct = published.length > 0 ? Math.max(...published.map((h) => h.result.percentage || 0)) : null
+        return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {published.length > 0 && (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+              <div style={s.card}><div style={{ fontSize: 22, fontWeight: 700, color: "#0f2544" }}>{avgPct}%</div><div style={{ fontSize: 12, color: "#64748b" }}>Published Average</div></div>
+              <div style={s.card}><div style={{ fontSize: 22, fontWeight: 700, color: "#15803d" }}>{highestPct}%</div><div style={{ fontSize: 12, color: "#64748b" }}>Highest Score</div></div>
+              <div style={s.card}><div style={{ fontSize: 22, fontWeight: 700, color: "#0f2544" }}>{published.length}</div><div style={{ fontSize: 12, color: "#64748b" }}>Published Results</div></div>
+            </div>
+          )}
         <div style={s.card}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
             <h3 style={{ ...s.cardTitle, margin: 0 }}>Examination Results</h3>
@@ -824,7 +951,7 @@ export default function StudentPortal({ token, user, onLogout }) {
               Refresh Results
             </button>
           </div>
-          {history.filter((h) => h.attemptStatus === "submitted" || h.attemptStatus === "terminated").length === 0 ? (
+          {completed.length === 0 ? (
             <p>No completed examinations yet.</p>
           ) : (
             <table style={s.table}>
@@ -854,7 +981,7 @@ export default function StudentPortal({ token, user, onLogout }) {
                         {h.published && h.result ? `${h.result.percentage}%` : "Awaiting Publication"}
                       </td>
                       <td style={s.td}>
-                        {h.published && h.result ? h.result.status?.toUpperCase() : "Awaiting Publication"}
+                        {h.published && h.result ? "Published" : "Pending Review"}
                       </td>
                       <td style={s.td}>
                         <button
@@ -872,7 +999,52 @@ export default function StudentPortal({ token, user, onLogout }) {
             </table>
           )}
         </div>
-      )}
+        {completed.length > 0 && (
+          <div style={s.card}>
+            <h3 style={s.cardTitle}>Optional Examination Feedback</h3>
+            {feedbackSubmitted ? (
+              <p style={{ margin: 0, fontSize: 13, color: "#15803d" }}>Thank you! Your feedback has been recorded.</p>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  await apiFetch("/v3/student/feedback", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      examId: completed[0]?.examId,
+                      attemptId: completed[0]?.attemptId,
+                      ...feedbackForm,
+                    }),
+                  })
+                  setFeedbackSubmitted(true)
+                }}
+                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}
+              >
+                <select style={s.input} value={feedbackForm.experience} onChange={(e) => setFeedbackForm({ ...feedbackForm, experience: e.target.value })}>
+                  <option value="Excellent">Experience: Excellent</option>
+                  <option value="Good">Experience: Good</option>
+                  <option value="Fair">Experience: Fair</option>
+                  <option value="Poor">Experience: Poor</option>
+                </select>
+                <select style={s.input} value={feedbackForm.usability} onChange={(e) => setFeedbackForm({ ...feedbackForm, usability: e.target.value })}>
+                  <option value="Easy">Interface: Easy to Use</option>
+                  <option value="Moderate">Interface: Moderate</option>
+                  <option value="Difficult">Interface: Difficult</option>
+                </select>
+                <input
+                  style={s.input}
+                  placeholder="Optional comments or technical notes..."
+                  value={feedbackForm.comments}
+                  onChange={(e) => setFeedbackForm({ ...feedbackForm, comments: e.target.value })}
+                />
+                <button type="submit" style={s.secondaryBtn}>Submit Feedback</button>
+              </form>
+            )}
+          </div>
+        )}
+        </div>
+        )
+      })()}
 
       {activeTab === "results" && selectedScorecard && (
         <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: 4, overflow: "hidden" }}>
@@ -955,6 +1127,24 @@ export default function StudentPortal({ token, user, onLogout }) {
       )}
 
       {activeTab === "support" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={s.card}>
+            <h3 style={s.cardTitle}>Frequently Asked Questions & Troubleshooting</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, fontSize: 13 }}>
+              <div style={{ padding: 10, backgroundColor: "#f8fafc", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                <strong>Camera / Mic Not Detected</strong>
+                <p style={{ margin: "4px 0 0 0", color: "#475569" }}>Ensure browser/app permissions are enabled and no other video call app is using the webcam.</p>
+              </div>
+              <div style={{ padding: 10, backgroundColor: "#f8fafc", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                <strong>Internet Disconnection</strong>
+                <p style={{ margin: "4px 0 0 0", color: "#475569" }}>Your answers are saved locally and will automatically sync when connectivity returns.</p>
+              </div>
+              <div style={{ padding: 10, backgroundColor: "#f8fafc", borderRadius: 6, border: "1px solid #e2e8f0" }}>
+                <strong>Unpublished Results</strong>
+                <p style={{ margin: "4px 0 0 0", color: "#475569" }}>Marks and scorecards appear automatically once officially approved and published by faculty/admin.</p>
+              </div>
+            </div>
+          </div>
         <div style={s.card}>
           <h3 style={s.cardTitle}>Help & Support</h3>
           <form
@@ -992,11 +1182,12 @@ export default function StudentPortal({ token, user, onLogout }) {
             </div>
           ))}
         </div>
+        </div>
       )}
 
       {activeTab === "profile" && profile && (
         <div style={s.card}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 16, borderBottom: "1px solid #e2e8f0", marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 16, borderBottom: "1px solid #e2e8f0", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <div style={{ width: 48, height: 48, borderRadius: "50%", backgroundColor: "#0f2544", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 18 }}>
                 {(profile.name || "S").slice(0, 2).toUpperCase()}
@@ -1006,6 +1197,10 @@ export default function StudentPortal({ token, user, onLogout }) {
                 <div style={{ fontSize: 12, color: "#64748b" }}>{profile.id} • Status: {profile.status}</div>
               </div>
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "#15803d", backgroundColor: "#dcfce7", padding: "4px 8px", borderRadius: 4 }}>
+                Profile {Math.round(([profile.name, profile.email, profile.phone, profile.department, profile.semester, profile.section].filter(Boolean).length / 6) * 100)}% Complete
+              </span>
             <button
               type="button"
               style={s.primaryBtn}
@@ -1016,6 +1211,7 @@ export default function StudentPortal({ token, user, onLogout }) {
             >
               Edit Profile
             </button>
+            </div>
           </div>
 
           {editingProfile && (
@@ -1110,6 +1306,66 @@ export default function StudentPortal({ token, user, onLogout }) {
             />
             <button type="submit" style={s.primaryBtn}>Update Password</button>
           </form>
+        </div>
+      )}
+
+      {activeTab === "profile" && profile && (
+        <div style={{ ...s.card, marginTop: 16 }}>
+          <h3 style={s.cardTitle}>Personalization & Accessibility</h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, fontSize: 13 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <span>Appearance</span>
+              <select style={s.input} value={preferences.appearance} onChange={(e) => setPreferences({ ...preferences, appearance: e.target.value })}>
+                <option value="system">System Default</option>
+                <option value="light">Light Mode</option>
+                <option value="dark">Dark Mode</option>
+              </select>
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <span>Text Size</span>
+              <select style={s.input} value={preferences.textSize} onChange={(e) => setPreferences({ ...preferences, textSize: e.target.value })}>
+                <option value="small">Small</option>
+                <option value="medium">Medium (Default)</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+              <input type="checkbox" checked={preferences.reducedMotion} onChange={(e) => setPreferences({ ...preferences, reducedMotion: e.target.checked })} />
+              <span>Reduced Motion</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+              <input type="checkbox" checked={preferences.showReminders} onChange={(e) => setPreferences({ ...preferences, showReminders: e.target.checked })} />
+              <span>Show Smart Reminders</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+              <input type="checkbox" checked={preferences.showTimeline} onChange={(e) => setPreferences({ ...preferences, showTimeline: e.target.checked })} />
+              <span>Show Activity Timeline</span>
+            </label>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+            <button
+              type="button"
+              style={s.primaryBtn}
+              onClick={async () => {
+                await apiFetch("/v3/student/preferences", { method: "PUT", body: JSON.stringify(preferences) })
+                setInfo("Personalization preferences saved.")
+              }}
+            >
+              Save Preferences
+            </button>
+            <button
+              type="button"
+              style={s.secondaryBtn}
+              onClick={async () => {
+                const defaults = { appearance: "system", textSize: "medium", reducedMotion: false, notificationsEnabled: true, showTimeline: true, showReminders: true }
+                setPreferences(defaults)
+                await apiFetch("/v3/student/preferences", { method: "PUT", body: JSON.stringify(defaults) })
+                setInfo("Preferences reset to defaults.")
+              }}
+            >
+              Reset to Defaults
+            </button>
+          </div>
         </div>
       )}
 

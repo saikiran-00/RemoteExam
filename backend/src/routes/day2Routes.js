@@ -28,6 +28,21 @@ function createDay2Router(db) {
     const completedAttempts = db
       .prepare("SELECT COUNT(*) AS c FROM exam_attempts WHERE status = 'submitted'")
       .get().c
+    const activeAttempts = db
+      .prepare("SELECT COUNT(*) AS c FROM exam_attempts WHERE status = 'in_progress'")
+      .get().c
+    const pendingResults = db
+      .prepare("SELECT COUNT(*) AS c FROM results WHERE published = 0 AND deleted_at IS NULL")
+      .get().c
+    const pendingCorrections = db
+      .prepare("SELECT COUNT(*) AS c FROM profile_correction_requests WHERE status = 'Pending'")
+      .get().c
+    const pendingTickets = db
+      .prepare("SELECT COUNT(*) AS c FROM support_tickets WHERE status IN ('Open', 'In Progress')")
+      .get().c
+    const pendingAppeals = db
+      .prepare("SELECT COUNT(*) AS c FROM integrity_appeals WHERE status = 'Pending'")
+      .get().c
 
     const recentExams = db
       .prepare(
@@ -55,6 +70,11 @@ function createDay2Router(db) {
         totalSubjects,
         totalExams,
         completedAttempts,
+        activeAttempts,
+        pendingResults,
+        pendingCorrections,
+        pendingTickets,
+        pendingAppeals,
       },
       recentExams,
       recentAuditLogs,

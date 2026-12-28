@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import DashboardLayout from "../../layouts/DashboardLayout"
+import AcademicCalendar from "../../components/AcademicCalendar"
+import ApprovalCentre from "../../components/ApprovalCentre"
+import AcademicIntelligence from "../../components/AcademicIntelligence"
+import DocumentWallet from "../../components/DocumentWallet"
 import { API_BASE } from "../../config/api"
 
 const NAV_ITEMS = [
@@ -7,6 +11,9 @@ const NAV_ITEMS = [
   { id: "students", label: "Student Management" },
   { id: "scores", label: "Subject-wise Scores" },
   { id: "exams", label: "Examination Management" },
+  { id: "calendar", label: "Academic Calendar" },
+  { id: "approvals", label: "Approval Centre" },
+  { id: "documents", label: "Documents" },
   { id: "faculty", label: "Faculty Management" },
   { id: "academics", label: "Departments & Subjects" },
   { id: "reports", label: "Examination Reports" },
@@ -26,6 +33,9 @@ export default function AdminPortal({ token, user, onLogout }) {
   const [subjects, setSubjects] = useState([])
   const [reports, setReports] = useState([])
   const [openMenuId, setOpenMenuId] = useState(null)
+  const [editingExamModal, setEditingExamModal] = useState(null)
+  const [updatingScoreModal, setUpdatingScoreModal] = useState(null)
+  const [confirmDeleteExam, setConfirmDeleteExam] = useState(null)
   const [showAddStudent, setShowAddStudent] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
   const [importPreview, setImportPreview] = useState(null)
@@ -237,8 +247,22 @@ export default function AdminPortal({ token, user, onLogout }) {
       {success && <div style={s.alertSuccess}>{success}</div>}
       {loading && <div style={s.loading}>Loading data...</div>}
 
+      {activeTab === "documents" && <DocumentWallet token={token} role="admin" />}
+      {activeTab === "approvals" && <ApprovalCentre token={token} />}
+      {activeTab === "calendar" && <AcademicCalendar token={token} role="admin" />}
       {activeTab === "overview" && overview && (
         <div>
+          <div style={{ ...s.card, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+            <strong style={{ fontSize: 13, color: "#0f2544" }}>Quick Actions</strong>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" style={s.primaryBtn} onClick={() => setActiveTab("exams")}>Create Examination</button>
+              <button type="button" style={s.secondaryBtn} onClick={() => { setActiveTab("students"); setShowAddStudent(true) }}>Register Student</button>
+              <button type="button" style={s.secondaryBtn} onClick={() => { setActiveTab("students"); setShowImportModal(true) }}>Import Students</button>
+              <button type="button" style={s.secondaryBtn} onClick={() => setActiveTab("reports")}>Approve Results ({overview.stats.pendingResults ?? 0})</button>
+              <button type="button" style={s.secondaryBtn} onClick={() => setActiveTab("audit")}>Audit Logs</button>
+            </div>
+          </div>
+
           <div style={s.kpiGrid}>
             <KpiCard label="Total Students" value={overview.stats.totalStudents} />
             <KpiCard label="Total Faculty" value={overview.stats.totalFaculty} />
@@ -246,6 +270,10 @@ export default function AdminPortal({ token, user, onLogout }) {
             <KpiCard label="Subjects" value={overview.stats.totalSubjects} />
             <KpiCard label="Total Exams" value={overview.stats.totalExams} />
             <KpiCard label="Completed Attempts" value={overview.stats.completedAttempts} />
+            <KpiCard label="Live Attempts" value={overview.stats.activeAttempts ?? 0} />
+            <KpiCard label="Pending Results" value={overview.stats.pendingResults ?? 0} />
+            <KpiCard label="Pending Corrections" value={overview.stats.pendingCorrections ?? 0} />
+            <KpiCard label="Open Tickets" value={overview.stats.pendingTickets ?? 0} />
           </div>
 
           <div style={s.twoCol}>
@@ -644,6 +672,142 @@ export default function AdminPortal({ token, user, onLogout }) {
                 ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {confirmDeleteExam && (
+        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16 }}>
+          <div style={{ width: "100%", maxWidth: 420, backgroundColor: "#fff", borderRadius: 10, padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+            <h3 style={{ margin: 0, color: "#0f2544" }}>Confirm {confirmDeleteExam.attempt_count > 0 ? "Archive" : "Delete"} Examination</h3>
+            <p style={{ margin: 0, fontSize: 13, color: "#475569" }}>
+              {confirmDeleteExam.attempt_count > 0
+                ? `"${confirmDeleteExam.title}" has ${confirmDeleteExam.attempt_count} existing attempt(s) and will be archived to preserve historical records.`
+                : `"${confirmDeleteExam.title}" has no attempts and will be permanently deleted/archived.`}
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" style={s.secondaryBtn} onClick={() => setConfirmDeleteExam(null)}>Cancel</button>
+              <button
+                type="button"
+                style={{ ...s.primaryBtn, backgroundColor: "#dc2626" }}
+                onClick={async () => {
+                  try {
+                    const res = await apiFetch(`/v2/exams/${confirmDeleteExam.id}`, { method: "DELETE" })
+                    setSuccess(res.message || `Removed "${confirmDeleteExam.title}".`)
+                    setConfirmDeleteExam(null)
+                    await loadAll()
+                  } catch (err) {
+                    setError(err.message)
+                  }
+                }}
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {updatingScoreModal && (
+        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16 }}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!updatingScoreModal.reason.trim()) {
+                setError("Reason for score modification is required.")
+                return
+              }
+              try {
+                await apiFetch(`/admin/reports/${updatingScoreModal.id}/score`, {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    score: Number(updatingScoreModal.newScore),
+                    reason: updatingScoreModal.reason.trim(),
+                  }),
+                })
+                setSuccess("Score updated and recorded in audit log.")
+                setUpdatingScoreModal(null)
+                await loadAll()
+              } catch (err) {
+                setError(err.message)
+              }
+            }}
+            style={{ width: "100%", maxWidth: 440, backgroundColor: "#fff", borderRadius: 10, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}
+          >
+            <h3 style={{ margin: "0 0 4px 0", color: "#0f2544" }}>Update Score</h3>
+            <div style={{ fontSize: 13, color: "#475569" }}>
+              <strong>{updatingScoreModal.studentName}</strong> ({updatingScoreModal.studentId}) • {updatingScoreModal.examTitle}
+            </div>
+            <div style={{ fontSize: 13, color: "#475569" }}>
+              Current: <strong>{updatingScoreModal.currentScore} / {updatingScoreModal.totalMarks}</strong>
+              {updatingScoreModal.totalMarks > 0 && (
+                <span> • Preview: <strong>{Math.round((Number(updatingScoreModal.newScore || 0) / updatingScoreModal.totalMarks) * 100)}%</strong></span>
+              )}
+            </div>
+            <input
+              required
+              type="number"
+              step="0.5"
+              style={s.input}
+              placeholder="Updated Marks"
+              value={updatingScoreModal.newScore}
+              onChange={(e) => setUpdatingScoreModal({ ...updatingScoreModal, newScore: e.target.value })}
+            />
+            <input
+              required
+              style={s.input}
+              placeholder="Mandatory reason for score modification..."
+              value={updatingScoreModal.reason}
+              onChange={(e) => setUpdatingScoreModal({ ...updatingScoreModal, reason: e.target.value })}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+              <button type="button" style={s.secondaryBtn} onClick={() => setUpdatingScoreModal(null)}>Cancel</button>
+              <button type="submit" style={s.primaryBtn}>Save Changes</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingExamModal && (
+        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 16 }}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              try {
+                await apiFetch(`/v2/exams/${editingExamModal.id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    title: editingExamModal.title,
+                    durationMinutes: Number(editingExamModal.durationMinutes) || 60,
+                    subjectId: editingExamModal.subjectId || undefined,
+                    instructions: editingExamModal.instructions,
+                    startTime: editingExamModal.startTime ? new Date(editingExamModal.startTime).toISOString() : undefined,
+                    endTime: editingExamModal.endTime ? new Date(editingExamModal.endTime).toISOString() : undefined,
+                  }),
+                })
+                setSuccess("Examination updated.")
+                setEditingExamModal(null)
+                await loadAll()
+              } catch (err) {
+                setError(err.message)
+              }
+            }}
+            style={{ width: "100%", maxWidth: 480, backgroundColor: "#fff", borderRadius: 10, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}
+          >
+            <h3 style={{ margin: "0 0 6px 0", color: "#0f2544" }}>Edit Examination</h3>
+            <input required style={s.input} placeholder="Title" value={editingExamModal.title} onChange={(e) => setEditingExamModal({ ...editingExamModal, title: e.target.value })} />
+            <input required type="number" min="1" style={s.input} placeholder="Duration (minutes)" value={editingExamModal.durationMinutes} onChange={(e) => setEditingExamModal({ ...editingExamModal, durationMinutes: e.target.value })} />
+            <select style={s.input} value={editingExamModal.subjectId} onChange={(e) => setEditingExamModal({ ...editingExamModal, subjectId: e.target.value })}>
+              <option value="">Not Assigned</option>
+              {subjects.map((sub) => <option key={sub.id} value={sub.id}>{sub.name} ({sub.code})</option>)}
+            </select>
+            <input type="datetime-local" style={s.input} value={editingExamModal.startTime} onChange={(e) => setEditingExamModal({ ...editingExamModal, startTime: e.target.value })} />
+            <input type="datetime-local" style={s.input} value={editingExamModal.endTime} onChange={(e) => setEditingExamModal({ ...editingExamModal, endTime: e.target.value })} />
+            <textarea style={s.input} placeholder="Instructions" value={editingExamModal.instructions} onChange={(e) => setEditingExamModal({ ...editingExamModal, instructions: e.target.value })} />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
+              <button type="button" style={s.secondaryBtn} onClick={() => setEditingExamModal(null)}>Cancel</button>
+              <button type="submit" style={s.primaryBtn}>Save Changes</button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -1095,7 +1259,7 @@ export default function AdminPortal({ token, user, onLogout }) {
               </thead>
               <tbody>
                 {adminExams
-                  .filter((ex) => !examStatusFilter || ex.status === examStatusFilter)
+                  .filter((ex) => (examStatusFilter ? ex.status === examStatusFilter : ex.status !== "archived"))
                   .filter((ex) => !examSearch || ex.title.toLowerCase().includes(examSearch.toLowerCase()))
                   .map((ex) => (
                   <tr key={ex.id}>
@@ -1107,7 +1271,7 @@ export default function AdminPortal({ token, user, onLogout }) {
                     <td style={s.td}>{ex.attempt_policy || "unlimited"}</td>
                     <td style={s.td}>{ex.status}</td>
                     <td style={s.td}>{ex.attempt_count}</td>
-                    <td style={s.td}>
+                    <td style={{ ...s.td, position: "relative" }}>
                       <button
                         type="button"
                         style={s.secondaryBtn}
@@ -1116,21 +1280,21 @@ export default function AdminPortal({ token, user, onLogout }) {
                         ⋮
                       </button>
                       {openMenuId === ex.id && (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6, minWidth: 160 }}>
+                        <div style={{ position: "absolute", right: 12, top: "85%", zIndex: 50, display: "flex", flexDirection: "column", gap: 4, minWidth: 170, background: "#fff", border: "1px solid #cbd5e1", borderRadius: 6, padding: 6, boxShadow: "0 10px 25px rgba(15,23,42,0.15)" }}>
                           <button
                             type="button"
                             style={s.secondaryBtn}
-                            onClick={async () => {
-                              const title = window.prompt("Examination Title:", ex.title)
-                              if (title === null) return
-                              const dur = window.prompt("Duration (minutes):", String(ex.duration_minutes))
-                              if (dur === null) return
-                              await apiFetch(`/v2/exams/${ex.id}`, {
-                                method: "PATCH",
-                                body: JSON.stringify({ title, durationMinutes: Number(dur) || ex.duration_minutes }),
+                            onClick={() => {
+                              setEditingExamModal({
+                                id: ex.id,
+                                title: ex.title || "",
+                                durationMinutes: ex.duration_minutes || 60,
+                                subjectId: ex.subject_id || "",
+                                instructions: ex.instructions || "",
+                                startTime: ex.start_time ? String(ex.start_time).slice(0, 16) : "",
+                                endTime: ex.end_time ? String(ex.end_time).slice(0, 16) : "",
                               })
                               setOpenMenuId(null)
-                              await loadAll()
                             }}
                           >
                             Edit Examination
@@ -1178,11 +1342,9 @@ export default function AdminPortal({ token, user, onLogout }) {
                           <button
                             type="button"
                             style={s.secondaryBtn}
-                            onClick={async () => {
-                              if (!window.confirm(`Delete or archive "${ex.title}"?`)) return
-                              await apiFetch(`/v2/exams/${ex.id}`, { method: "DELETE" })
+                            onClick={() => {
+                              setConfirmDeleteExam(ex)
                               setOpenMenuId(null)
-                              await loadAll()
                             }}
                           >
                             Delete / Archive
@@ -1199,6 +1361,11 @@ export default function AdminPortal({ token, user, onLogout }) {
       )}
 
       {activeTab === "reports" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={s.card}>
+            <h3 style={s.cardTitle}>Academic Intelligence Engine</h3>
+            <AcademicIntelligence token={token} />
+          </div>
         <div style={s.card}>
           <h3 style={s.cardTitle}>Examination Reports & Score Management</h3>
           {reports.length === 0 ? (
@@ -1232,21 +1399,23 @@ export default function AdminPortal({ token, user, onLogout }) {
                         ⋮
                       </button>
                       {openMenuId === r.id && (
-                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                        <div style={{ position: "absolute", right: 12, top: "85%", zIndex: 50, display: "flex", flexDirection: "column", gap: 4, minWidth: 150, background: "#fff", border: "1px solid #cbd5e1", borderRadius: 6, padding: 6, boxShadow: "0 10px 25px rgba(15,23,42,0.15)" }}>
                           <button
                             type="button"
                             style={s.secondaryBtn}
-                            onClick={async () => {
-                              const val = window.prompt(`New score (0 - ${r.total_marks}):`, String(r.score))
-                              if (val === null) return
-                              const reason = window.prompt("Reason for score modification:")
-                              if (!reason) return
-                              await apiFetch(`/admin/reports/${r.id}/score`, {
-                                method: "PATCH",
-                                body: JSON.stringify({ score: Number(val), reason }),
+                            onClick={() => {
+                              setUpdatingScoreModal({
+                                id: r.id,
+                                studentName: r.student_name || r.student_id,
+                                studentId: r.student_id,
+                                examTitle: r.exam_title || r.exam_id,
+                                attemptId: r.attempt_id || r.id,
+                                currentScore: r.score,
+                                totalMarks: r.total_marks || 0,
+                                newScore: String(r.score ?? 0),
+                                reason: "",
                               })
                               setOpenMenuId(null)
-                              loadAll()
                             }}
                           >
                             Update Score
@@ -1271,6 +1440,7 @@ export default function AdminPortal({ token, user, onLogout }) {
               </tbody>
             </table>
           )}
+        </div>
         </div>
       )}
 
@@ -1307,6 +1477,16 @@ export default function AdminPortal({ token, user, onLogout }) {
       )}
 
       {activeTab === "account" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={s.card}>
+            <h3 style={s.cardTitle}>About RemoteExam</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, fontSize: 13, color: "#334155" }}>
+              <div><strong>Application:</strong> RemoteExam 3.5</div>
+              <div><strong>Version:</strong> 3.5.0</div>
+              <div><strong>Database:</strong> SQLite (WAL)</div>
+              <div><strong>Platforms:</strong> Web, Electron, Capacitor Android</div>
+            </div>
+          </div>
         <div style={s.card}>
           <h3 style={s.cardTitle}>Administrator Account Settings</h3>
           <p style={{ fontSize: 13, color: "#64748b" }}>Login ID: <strong>{user?.id}</strong></p>
@@ -1359,6 +1539,7 @@ export default function AdminPortal({ token, user, onLogout }) {
             />
             <button type="submit" style={s.primaryBtn}>Save Changes</button>
           </form>
+        </div>
         </div>
       )}
 

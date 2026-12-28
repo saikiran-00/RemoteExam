@@ -292,7 +292,11 @@ function createDay5Router(db) {
     }
     const originalScore = existing.original_score !== null ? existing.original_score : existing.score
     const percentage = existing.total_marks > 0 ? Math.round((newScore / existing.total_marks) * 10000) / 100 : 0
-    const status = newScore >= (Number(existing.passing_marks) || 0) ? "passed" : "failed"
+    const passingThreshold = Number(existing.passing_marks) || 0
+    const passed = passingThreshold === 0
+      ? true
+      : (passingThreshold > totalMarks && totalMarks > 0 ? percentage >= passingThreshold : newScore >= passingThreshold)
+    const status = passingThreshold === 0 ? "score_only" : (passed ? "passed" : "failed")
     const now = new Date().toISOString()
 
     db.prepare(

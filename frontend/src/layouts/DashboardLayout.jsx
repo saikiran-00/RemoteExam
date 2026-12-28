@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { isAndroidApp } from "../utils/androidPlatform"
 
 export default function DashboardLayout({
   title,
@@ -14,6 +15,7 @@ export default function DashboardLayout({
   const [theme, setTheme] = useState(() => localStorage.getItem("re_theme") || "light")
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQuery, setCmdQuery] = useState("")
+  const [notifOpen, setNotifOpen] = useState(false)
 
   useEffect(() => {
     localStorage.setItem("re_sidebar_collapsed", String(collapsed))
@@ -141,10 +143,19 @@ export default function DashboardLayout({
             borderBottomColor: isDark ? "#1e293b" : "#e2e8f0",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <span style={{ fontSize: 11, color: "#64748b" }}>RemoteExam / {user?.role}</span>
             <h1 style={{ ...styles.pageTitle, color: isDark ? "#f8fafc" : "#0f172a" }}>{title}</h1>
           </div>
           <div style={styles.topBarRight}>
+            <button
+              type="button"
+              onClick={() => setNotifOpen((v) => !v)}
+              style={styles.cmdBtn}
+              aria-label="Notifications"
+            >
+              Notifications
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -168,7 +179,18 @@ export default function DashboardLayout({
             <span style={styles.rolePill}>{user?.role?.toUpperCase()}</span>
           </div>
         </div>
-        <div style={styles.content}>{children}</div>
+        <div style={styles.content}>
+          {notifOpen && (
+            <div style={{ marginBottom: 16, padding: 14, backgroundColor: isDark ? "#1e293b" : "#ffffff", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                <strong>Notifications</strong>
+                <button type="button" onClick={() => setNotifOpen(false)} style={{ border: "none", background: "transparent", cursor: "pointer", color: "#64748b" }}>Close</button>
+              </div>
+              <div style={{ color: "#64748b" }}>All systems operational. Press Ctrl+K anytime for quick navigation.</div>
+            </div>
+          )}
+          {children}
+        </div>
       </main>
 
       {/* Ctrl+K Command Palette */}
@@ -205,6 +227,14 @@ export default function DashboardLayout({
             </div>
           </div>
         </div>
+      )}
+      {isAndroidApp() && user?.role === "student" && (
+        <nav className="re-android-bottom-nav" aria-label="Mobile Navigation">
+          <button type="button" className={activeTab === "home" ? "active" : ""} onClick={() => onSelectTab("home")}>Home</button>
+          <button type="button" className={activeTab === "exams" ? "active" : ""} onClick={() => onSelectTab("exams")}>Exams</button>
+          <button type="button" className={activeTab === "results" ? "active" : ""} onClick={() => onSelectTab("results")}>Results</button>
+          <button type="button" onClick={() => setDrawerOpen(true)}>More</button>
+        </nav>
       )}
     </div>
   )

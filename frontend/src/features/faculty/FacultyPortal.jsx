@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import DashboardLayout from "../../layouts/DashboardLayout"
+import AcademicCalendar from "../../components/AcademicCalendar"
 import { API_BASE } from "../../config/api"
 
 const NAV_ITEMS = [
@@ -7,6 +8,7 @@ const NAV_ITEMS = [
   { id: "live-control", label: "Live Exam Control" },
   { id: "question-bank", label: "Question Bank" },
   { id: "create-exam", label: "Create Exam (Wizard)" },
+  { id: "calendar", label: "Academic Calendar" },
   { id: "results", label: "Results" },
   { id: "analytics", label: "Analytics & Reports" },
 ]
@@ -221,6 +223,7 @@ export default function FacultyPortal({ token, user, onLogout }) {
       {error && <div style={s.alertError}>{error}</div>}
       {success && <div style={s.alertSuccess}>{success}</div>}
 
+      {activeTab === "calendar" && <AcademicCalendar token={token} role="faculty" />}
       {activeTab === "overview" && overview && (
         <div>
           <div style={s.kpiGrid}>

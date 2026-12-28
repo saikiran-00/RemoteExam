@@ -76,7 +76,10 @@ function createDay3Router(db) {
     obtainedMarks = Math.max(0, Math.round(obtainedMarks * 100) / 100)
     const percentage =
       totalMarks > 0 ? Math.round((obtainedMarks / totalMarks) * 10000) / 100 : 0
-    const passed = obtainedMarks >= (Number(exam.passing_marks) || 0)
+    const passingThreshold = Number(exam.passing_marks) || 0
+    const passed = passingThreshold === 0
+      ? true
+      : (passingThreshold > totalMarks && totalMarks > 0 ? percentage >= passingThreshold : obtainedMarks >= passingThreshold)
 
     db.exec("BEGIN TRANSACTION;")
     try {

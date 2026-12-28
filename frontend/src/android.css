@@ -1,0 +1,53 @@
+/* Scoped strictly to Capacitor Android (html.re-android) — Desktop/Electron untouched */
+html.re-android body {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.re-android button,
+html.re-android input,
+html.re-android select,
+html.re-android textarea {
+  min-height: 40px;
+  font-size: 14px;
+}
+
+html.re-android table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.re-android-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  background-color: #0f2544;
+  color: #ffffff;
+  border-top: 1px solid #1e3a5f;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+}
+
+.re-android-bottom-nav button {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+
+.re-android-bottom-nav button.active {
+  color: #ffffff;
+  border-top: 2px solid #3b82f6;
+}

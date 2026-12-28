@@ -7,8 +7,11 @@ import AdminPortal from "./features/admin/AdminPortal"
 import FacultyPortal from "./features/faculty/FacultyPortal"
 import StudentPortal from "./features/student/StudentPortal"
 import LoginPage from "./features/authentication/LoginPage"
+import PublicVerifyPage from "./components/PublicVerifyPage"
 
 function App() {
+  const verifyToken = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("verify") : null
+  if (verifyToken) return <PublicVerifyPage token={verifyToken} />
   const [studentId, setStudentId] = useState("")
   const [password, setPassword] = useState("")
   const [studentName, setStudentName] = useState("")
